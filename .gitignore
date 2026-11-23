@@ -8,3 +8,5 @@ reports/*.html
 
 __pycache__/
 *.pyc
+
+docs/*.html

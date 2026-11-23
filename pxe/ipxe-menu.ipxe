@@ -1,0 +1,32 @@
+#!ipxe
+# Menu iPXE - installation automatique PVE 9 (bare-metal)
+# Les fichiers vmlinuz / initrd.img proviennent de :
+#   proxmox-auto-install-assistant prepare-iso ... --pxe --pxe-loader ipxe \
+#       --output /srv/tftp/proxmox-auto/
+
+set base http://10.0.0.10:8000
+set tftp_base http://10.0.0.10
+
+:menu
+menu PVE 9 - installation PXE
+item --key p pve-auto   PVE 9 Auto Installer (answer file via HTTP)
+item --key s pve-shell  Shell iPXE (diagnostic)
+item --key r reboot     Redemarrer
+choose --default pve-auto --timeout 10000 target && goto ${target}
+
+:pve-auto
+kernel ${tftp_base}/proxmox-auto/vmlinuz
+initrd ${tftp_base}/proxmox-auto/initrd.img
+imgargs vmlinuz initrd=initrd.img BOOTIF=01-${mac:hexhyp} console=tty0 console=ttyS0,115200n8
+boot || goto failed
+
+:pve-shell
+shell
+
+:reboot
+reboot
+
+:failed
+echo Echec du boot PXE - verifier TFTP/HTTP et les logs du serveur
+sleep 10
+goto menu

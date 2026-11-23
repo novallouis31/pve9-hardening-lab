@@ -141,6 +141,29 @@ Proxmox documentees). Detail du choix et des candidats ecartes :
 | `alexandreravelli/Securing-SSH-Access-on-Proxmox-VE-9` (78*) | reference SSH PVE 9 |
 | `MrMasterbay/proxmox-security-hardening` (114*) | cible de rupture (depot archive) |
 
+## Déploiement bare-metal (PXE / iPXE)
+
+Le lab est testé sur VirtualBox, mais le déploiement cible est un serveur
+physique. La chaîne PXE est documentée dans `docs/DEPLOIEMENT-PXE.md` :
+
+```bash
+# preparation des fichiers de boot (noyau + initrd + snippet iPXE)
+proxmox-auto-install-assistant prepare-iso /iso/proxmox-ve_9.2-1.iso \
+  --fetch-from http --url http://10.0.0.10:8000/answer \
+  --pxe --pxe-loader ipxe --output /srv/tftp/proxmox-auto/
+
+# validation de l'answer file avant deploiement
+proxmox-auto-install-assistant validate-answer pxe/answer.toml
+
+# service d'answer files (POST JSON -> TOML, secret injecte via LAB_ROOT_PASSWORD_HASH)
+LAB_ROOT_PASSWORD_HASH='$y$...' python3 pxe/serve-answer.py --port 8000
+```
+
+Fichiers d'exemple : `pxe/answer.toml`, `pxe/dnsmasq.conf`,
+`pxe/ipxe-menu.ipxe`, `pxe/serve-answer.py`. Aucun mot de passe n'est
+versionné : l'answer file utilise `root-password-hashed`.
+La procédure est aussi disponible en PDF : `docs/DEPLOIEMENT-PXE.pdf`.
+
 ## Structure
 
 ```
@@ -173,6 +196,8 @@ pve9-hardening-lab/
 |-- docs/CHOIX-PROJET.md     analyse comparative des projets GitHub
 |-- docs/LINUX.md            utilisation sous Linux (Ubuntu, SLES, RHEL)
 |-- docs/DEPLOIEMENT-AUTOMATIQUE.md  creation de la VM PVE sans intervention
+|-- docs/DEPLOIEMENT-PXE.md  deploiement bare-metal : DHCP/TFTP/iPXE + answer file HTTP
+|-- pxe/                     exemples de configuration PXE (answer.toml, dnsmasq, iPXE)
 |-- docs/GITKRAKEN.md        utilisation de GitKraken (PAT, push, PR, conflits)
 ```
 

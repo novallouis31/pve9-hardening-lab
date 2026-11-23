@@ -1,0 +1,38 @@
+# Answer file PVE 9 - exemple pour déploiement PXE bare-metal.
+# NE JAMAIS committer de mot de passe réel : utiliser root-password-hashed
+# (mkpasswd) ou un serveur qui injecte le secret via POST JSON.
+[global]
+keyboard = "fr"
+country = "fr"
+fqdn = "pve-lab.local"
+mailto = "admin@lab.local"
+timezone = "Europe/Paris"
+# root-password = "<MOT_DE_PASSE_LAB>"      # à injecter côté serveur uniquement
+root-password-hashed = "<HASH_MKPASSWD>"    # mkpasswd -m yescrypt
+root-ssh-keys = [
+    "ssh-ed25519 AAAA... pve9-hardening-lab"
+]
+reboot-mode = "reboot"
+
+[network]
+source = "from-dhcp"
+# Alternative statique :
+# source = "from-answer"
+# cidr = "10.0.0.20/24"
+# gateway = "10.0.0.1"
+# dns = "10.0.0.1"
+# filter.ID_NET_NAME_MAC = "*001122aabbcc"
+
+[network.interface-name-pinning]
+enabled = true
+
+[network.interface-name-pinning.mapping]
+"00:11:22:aa:bb:cc" = "mgmt"
+
+[disk-setup]
+filesystem = "ext4"
+# Sur du bare-metal, préférer un filtre stable au nom de périphérique :
+filter.ID_MODEL = "Samsung*"
+# disk-list = ["sda"]
+lvm.swapsize = 4
+lvm.hdsize = 120
