@@ -13,7 +13,7 @@ Ce projet manipule des **identifiants de laboratoire uniquement** :
 | Element | Nature |
 |---|---|
 | Cle privee du lab (`.keys/id_ed25519`) | **jamais** versionnee (`.gitignore`) |
-| Mot de passe root des VM | `<MOT_DE_PASSE_LAB>`, valeur de lab documentee dans `docs/` |
+| Mot de passe root des VM | **jamais** versionne : fourni via `LAB_SSH_PASSWORD` / `LAB_ROOT_PASSWORD` ou `.local/credentials.txt` ( ignores par git ) |
 | Cle publique du lab (`.keys/id_ed25519.pub`) | presente localement uniquement |
 
 Les mots de passe et cles reellement utilises dans vos environnements de

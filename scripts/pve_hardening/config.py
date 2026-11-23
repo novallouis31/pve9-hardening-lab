@@ -35,7 +35,8 @@ DEFAULT_KEY = LAB_ROOT / ".keys" / "id_ed25519"
 DEFAULT_SSH_HOST = "127.0.0.1"
 DEFAULT_SSH_PORT = 2222
 DEFAULT_SSH_USER = "root"
-DEFAULT_SSH_PASSWORD = "<MOT_DE_PASSE_LAB>"
+#: Jamais de mot de passe en dur : valeur injectee par l'environnement du lab.
+DEFAULT_SSH_PASSWORD = os.environ.get("LAB_SSH_PASSWORD", "")
 
 #: Timeout d'execution SSH (secondes). Les installations apt via SSH peuvent
 #: depasser plusieurs minutes.

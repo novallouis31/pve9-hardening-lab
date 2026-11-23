@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # Helper root via su (sudo absent sur PVE 9 fresh install)
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-ROOTPW='<MOT_DE_PASSE_LAB>'
+# Le mot de passe root n'est jamais versionne : il vient de l'environnement
+# (ou d'un fichier local non commité).
+ROOTPW="${LAB_ROOT_PASSWORD:-}"
+if [ -z "$ROOTPW" ] && [ -f /root/.lab-root-password ]; then
+    ROOTPW="$(cat /root/.lab-root-password)"
+fi
 
 root() {
     echo "$ROOTPW" | su -s /bin/bash -c "$*" root 2>&1
