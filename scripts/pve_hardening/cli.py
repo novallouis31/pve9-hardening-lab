@@ -210,6 +210,33 @@ def build_parser() -> argparse.ArgumentParser:
     p_deh.add_argument("--report", default="", help="chemin du rapport Markdown")
     p_deh.add_argument("--ssh-timeout", type=int, default=3600, help="timeout SSH (secondes)")
 
+    # --------------------------------------------------------------- upgrade
+    p_up = sub.add_parser(
+        "upgrade",
+        help="montee mineure d'un noeud PVE 9.x (ex. 9.2 -> 9.3) apres de-hardening",
+        description=(
+            "Montee de version mineure d'un noeud Proxmox VE 9.x.\n\n"
+            "Exemples :\n"
+            "  pve.py upgrade --host 127.0.0.1 --port 2222 --key ~/.ssh/id_ed25519 --target 9.3\n"
+            "  pve.py upgrade --host 127.0.0.1 --port 2222 --key ~/.ssh/id_ed25519 --dry-run\n"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p_up.add_argument("--host", required=True, help="adresse IP ou nom d'hote de l'instance")
+    p_up.add_argument("--port", type=int, default=22, help="port SSH")
+    p_up.add_argument("--user", default="root", help="utilisateur SSH (root)")
+    p_up.add_argument("--key", default="", help="cle privee SSH")
+    p_up.add_argument(
+        "--password",
+        default=os.environ.get("PVE_ROOT_PASSWORD", ""),
+        help="mot de passe root (ou variable PVE_ROOT_PASSWORD)",
+    )
+    p_up.add_argument("--target", default="9.3", help="version mineure cible (defaut : 9.3)")
+    p_up.add_argument("--dry-run", action="store_true", help="simule sans modifier")
+    p_up.add_argument("--keep-repos", action="store_true", help="ne pas toucher aux depots apt")
+    p_up.add_argument("--report", default="", help="chemin du rapport de montee")
+    p_up.add_argument("--ssh-timeout", type=int, default=3600, help="timeout SSH (secondes)")
+
     # ------------------------------------------------------------ prepare-vm
     p_prep = sub.add_parser("prepare-vm", help="prepare la VM VirtualBox de laboratoire")
     p_prep.add_argument("--vm", default="proxmox", help="nom de la VM")
@@ -382,6 +409,27 @@ def main(argv: list[str] | None = None) -> int:
         )
         try:
             return deharden(options)
+        except Exception as exc:
+            console.error("echec : {}".format(exc))
+            return 1
+
+    if args.command == "upgrade":
+        from .upgrade import UpgradeOptions, upgrade
+
+        options = UpgradeOptions(
+            host=args.host,
+            port=args.port,
+            user=args.user,
+            key=args.key,
+            password=args.password,
+            target=args.target,
+            dry_run=args.dry_run,
+            keep_repos=args.keep_repos,
+            report=args.report,
+            timeout=args.ssh_timeout,
+        )
+        try:
+            return upgrade(options)
         except Exception as exc:
             console.error("echec : {}".format(exc))
             return 1

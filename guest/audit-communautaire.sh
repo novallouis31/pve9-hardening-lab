@@ -40,6 +40,9 @@ sysctl_ok net.ipv4.conf.all.send_redirects 0
 sysctl_ok net.ipv4.conf.default.send_redirects 0
 sysctl_ok net.ipv4.icmp_echo_ignore_broadcasts 1
 sysctl_ok net.ipv4.tcp_syncookies 1
+# CIS Debian 13 1.5.x : chargement des disciplines de terminal par un user
+# non privilegie (syntaxe : echo 'dev.tty.ldisc_autoload = 0').
+sysctl_ok dev.tty.ldisc_autoload 0
 # rp_filter : 1 (loose) ou 2 (strict). Debian 13 utilise 2, qui est PLUS
 # strict que 1 : les deux valeurs sont conformes (harbian 7.2.x).
 for iface in all default; do

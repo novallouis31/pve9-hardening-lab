@@ -405,6 +405,11 @@ ClientAliveInterval 300
 ClientAliveCountMax 2
 MaxSessions 5
 MaxStartups 10:30:60
+LogLevel VERBOSE
+GSSAPIAuthentication no
+PermitUserEnvironment no
+IgnoreRhosts yes
+HostbasedAuthentication no
 Banner /etc/issue.net
 AllowUsers $ALLOW_USERS
 Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes192-ctr,aes128-ctr

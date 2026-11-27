@@ -215,11 +215,19 @@ python3 scripts/pve.py run --phase verify --ssh-host 192.168.1.50 \
     --audit-extra anssi,ceph,cis13,communautaire
 #    -> la compliance doit redevenir identique a la baseline
 
-# 4. monter l'ISO de la nouvelle version et redemarrer
+# 4. montee de version mineure PVE 9.x -> 9.3 (nouvelle commande du lab)
+python3 scripts/pve.py upgrade --host 192.168.1.50 --password 'secret' \
+    --target 9.3 --dry-run
+python3 scripts/pve.py upgrade --host 192.168.1.50 --password 'secret' \
+    --target 9.3
+#   -> sauvegarde, depot pve-no-subscription, dist-upgrade,
+#      verification pveversion / noyaux / dpkg --audit,
+#      reparation automatique d'un ID de disque GRUB perime
 
-# 5. re-durcir
+# 5. redemarrer le noeud pour amorcer le nouveau noyau, puis re-durcir
 python3 scripts/pve.py run --phase apply --target core --level 2 --ssh-host 192.168.1.50
 python3 scripts/pve.py run --phase apply --target anssi --level 3 --ssh-host 192.168.1.50
+python3 scripts/pve.py run --phase apply --target ceph --ssh-host 192.168.1.50
 
 # 6. controler la non-regression
 python3 scripts/pve.py run --phase verify --ssh-host 192.168.1.50 --run-func
@@ -266,3 +274,4 @@ artefact contiendrait plusieurs centaines de lignes pour 160 controles.
 | `Could not get lock /var/lib/dpkg/lock-frontend ... (unattended-upgr)` pendant un durcissement | `unattended-upgrades`, installe a la section 7, demarre aussitot une passe APT qui conserve le verrou `dpkg` | corrige : le module core arrete les passes APT (`apt_stop_background`) apres la pose du paquet et toutes les installations passent par `apt_install` (`DPkg::Lock::Timeout=300`) |
 | `Unit unattended-upgrades.service is masked` au re-durcissement | le de-hardening masquait le service ; le lien `/etc/systemd/system/unattended-upgrades.service -> /dev/null` survit a la desinstallation | corrige : le de-hardening fait `systemctl unmask` et supprime l'unite orpheline ; le durcissement fait `systemctl unmask` avant `enable` |
 | `OS.APT.UPDATE` en echec sur un noeud sans abonnement | `pve-enterprise` / `ceph` repondent 401 : c'est l'etat d'usine de PVE, pas une regression | corrige : le test fonctionnel ignore les erreurs 401 de ces deux depots et ne retient que celles des depots Debian |
+| `grub-pc` a moitie configure pendant la montee (apt code 100) | `grub-pc/install_devices` pointe sur un ID disque VirtualBox perime apres restauration d'un snapshot | corrige automatique dans `upgrade-pve9.sh` (`repair_grub_devices`) ; manuellement : `debconf-set-selections` avec le by-id courant, puis `dpkg --configure -a` et `update-grub` |

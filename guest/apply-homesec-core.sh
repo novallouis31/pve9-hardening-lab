@@ -246,6 +246,7 @@ kernel.kptr_restrict = 2
 kernel.randomize_va_space = 2
 fs.protected_symlinks = 1
 fs.protected_hardlinks = 1
+dev.tty.ldisc_autoload = 0
 fs.suid_dumpable = 0
 net.ipv4.conf.all.rp_filter = 1
 net.ipv4.conf.default.rp_filter = 1
@@ -414,6 +415,11 @@ ClientAliveInterval 300
 ClientAliveCountMax 2
 MaxSessions 5
 MaxStartups 10:30:60
+LogLevel VERBOSE
+GSSAPIAuthentication no
+PermitUserEnvironment no
+IgnoreRhosts yes
+HostbasedAuthentication no
 Banner /etc/issue.net
 AllowUsers $ALLOW_USERS
 Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes192-ctr,aes128-ctr

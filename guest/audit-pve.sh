@@ -269,6 +269,25 @@ if [ -n "$kex" ]; then
     if [ -z "$weak" ]; then chk "OS.SSHD.KEX" PASS "KexAlgorithms sans algorithme faible"
     else chk "OS.SSHD.KEX" FAIL "KEX faibles: $weak"; fi
 else chk "OS.SSHD.KEX" NA "sshd -T indisponible"; fi
+# Complements CIS Debian 13 / OVH debian-cis (sshd_loglevel,
+# disable_sshd_setenv, disable_sshd_hostbasedauthentication, ignorerhosts).
+v=$(sshd_val loglevel)
+case "$v" in
+    VERBOSE|DEBUG|DEBUG1|DEBUG2|DEBUG3) chk "OS.SSHD.LOGLEVEL" PASS "LogLevel=$v" ;;
+    *) chk "OS.SSHD.LOGLEVEL" FAIL "LogLevel=${v:-INFO} (attendu VERBOSE)" ;;
+esac
+v=$(sshd_val gssapiauthentication)
+[ "$v" = "no" ] && chk "OS.SSHD.GSSAPI" PASS "GSSAPIAuthentication=no" \
+                || chk "OS.SSHD.GSSAPI" FAIL "GSSAPIAuthentication=${v:-?}"
+v=$(sshd_val permituserenvironment)
+[ "$v" = "no" ] && chk "OS.SSHD.USERENV" PASS "PermitUserEnvironment=no" \
+                || chk "OS.SSHD.USERENV" FAIL "PermitUserEnvironment=${v:-?}"
+v=$(sshd_val ignorerhosts)
+[ "$v" = "yes" ] && chk "OS.SSHD.RHOSTS" PASS "IgnoreRhosts=yes" \
+                 || chk "OS.SSHD.RHOSTS" FAIL "IgnoreRhosts=${v:-?}"
+v=$(sshd_val hostbasedauthentication)
+[ "$v" = "no" ] && chk "OS.SSHD.HOSTBASED" PASS "HostbasedAuthentication=no" \
+                || chk "OS.SSHD.HOSTBASED" FAIL "HostbasedAuthentication=${v:-?}"
 run "sshd -T 2>/dev/null | grep -Ei 'banner|maxsessions|maxstartups|loglevel|permitemptypasswords|authenticationmethods'"
 
 # =============================================================================

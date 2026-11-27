@@ -70,6 +70,24 @@ service : l'acces ne peut pas etre coupe.
 Guide complet : [docs/DE-HARDENING.md](docs/DE-HARDENING.md) — rapport de
 validation : [reports/rapport-validation-deharden.md](reports/rapport-validation-deharden.md).
 
+## Montee de version d'un noeud PVE 9.x (ex. 9.2 -> 9.3)
+
+Le de-hardening rend la montee possible ; la commande `upgrade` realise ensuite
+la sauvegarde, la bascule des depots, le `dist-upgrade` et les controles
+(version, noyaux, `dpkg --audit`), avec reparation automatique d'un ID de disque
+GRUB perime :
+
+```bash
+python3 scripts/pve.py upgrade --host 127.0.0.1 --port 2222 \
+    --key ~/.ssh/id_ed25519 --target 9.3 --dry-run
+python3 scripts/pve.py upgrade --host 127.0.0.1 --port 2222 \
+    --key ~/.ssh/id_ed25519 --target 9.3
+# reboot de la VM, puis re-durcissement (phase apply) et validation (phase verify)
+```
+
+Le script distant est `guest/upgrade-pve9.sh`. Pour une migration majeure
+8 -> 9, utiliser `guest/upgrade-pve8to9.sh`.
+
 ## Mesurer la conformite (cycle de lab)
 
 ```bash
@@ -92,12 +110,17 @@ L'outillage est **integralement en Python** : il fonctionne sous Linux
 |---|---:|---:|---:|---:|---:|---:|
 | CIS Level 1 | 67 | 131 | +64 | 89,4 % | 0 | 0 |
 | CIS Level 2 | 67 | 132 | +65 | 100 % | 0 | 0 |
-| **Stack complet (CIS L2 + ANSSI N3 + Ceph)** | 67 | **145** | **+78** | **100 %** | **0** | **0** |
+| **Stack complet (CIS L2 + ANSSI N3 + Ceph)** | 67 | **151** | **+84** | **100 %** | **0** | **0** |
 
-**160 controles** collectes par 5 modules, **0 echec** sur le stack complet, et
+**166 controles** collectes par 5 modules, **0 echec** sur le stack complet, et
 **0 regression** fonctionnelle. La validation croisee (meme cycle sur des VM
 independantes) donne des resultats **strictement identiques** — voir
 [reports/rapport-validation-croisee.md](reports/rapport-validation-croisee.md).
+
+Le cycle **de-hardening -> PVE 9.2 a 9.3 -> re-hardening** a ete valide le
+27/11/2026 sur PVE 9.3.1 / noyau 7.0.14-30-pve : voir
+[reports/rapport-upgrade-9.3.md](reports/rapport-upgrade-9.3.md) et
+[docs/AMELIORATIONS-2026-11.md](docs/AMELIORATIONS-2026-11.md).
 
 ### Conformite par perimetre (stack complet)
 
@@ -174,6 +197,7 @@ pve9-hardening-lab/
 |   |-- ssh-tool.py          wrapper SSH/SFTP (paramiko) : test|exec|put|get
 |   |-- ssh-exec.py          execution d'une commande distante (usage unique)
 |   |-- deharden.sh          client bash de de-hardening (IP + mot de passe / cle)
+   |-- gen-upgrade-93-report.py  rapport du cycle 9.2 -> 9.3 (depuis les artefacts)
 |-- guest/
 |   |-- audit-pve.sh         collecteur PVE/CIS de base, LECTURE SEULE
 |   |-- audit-cis13.sh       controles CIS Debian 13 officiels (IDs CIS)
@@ -185,6 +209,8 @@ pve9-hardening-lab/
 |   |-- apply-homesec-core.sh durcissement CIS niveau 1 a 4
 |   |-- apply-anssi.sh       durcissement ANSSI niveau 1 a 4
 |   |-- apply-ceph.sh        durcissement Ceph
+|   |-- upgrade-pve8to9.sh   migration majeure PVE 8 -> 9 (Debian 12 -> 13)
+|   |-- upgrade-pve9.sh      montee mineure PVE 9.x (ex. 9.2 -> 9.3)
 |   |-- deharden-pve.sh      de-hardening executed sur le noeud (restauration)
 |   |-- reset-pristine.sh    retour a l'etat propre
 |   |-- bootstrap-sshkey.sh  installe la cle publique du lab
