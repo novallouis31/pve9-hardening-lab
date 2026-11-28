@@ -54,9 +54,11 @@ if command -v systemctl >/dev/null 2>&1; then
         running|degraded) tpass "OS.SYSTEMD.STATE" "systeme en etat '$sys_state'" ;;
         *) twarn "OS.SYSTEMD.STATE" "systeme en etat '$sys_state'" ;;
     esac
-    # Unites en echec : on tolere quelques echecs non critiques (unit paths
-    # orphelines) mais on signale une anomalie.
-    nfailed=$(systemctl list-units --state=failed --no-legend --no-pager 2>/dev/null | grep -c 'failed' || true)
+    # Unites en echec : on ignore les unites "not-found" (restes de paquets
+    # desinstalles, ex. pve-daily-update.timer apres conversion PVE -> PBS)
+    # qui ne representent pas un service reellement en echec.
+    nfailed=$(systemctl list-units --state=failed --no-legend --no-pager 2>/dev/null \
+        | grep -v 'not-found' | grep -c 'failed' || true)
     if [ "${nfailed:-0}" -eq 0 ]; then
         tpass "OS.SYSTEMD.NOFAILED" "aucune unite systemd en echec"
     else
@@ -100,7 +102,14 @@ sysctl_applied() {
 }
 sysctl_applied kernel.randomize_va_space 2
 sysctl_applied kernel.dmesg_restrict 1
-sysctl_applied kernel.yama.ptrace_scope 1
+# ptrace_scope : 1 (restrictif, CIS) et 2 (CAP_SYS_PTRACE seulement, ANSSI)
+# sont deux valeurs durcies ; les durcisseurs du lab ecrivent 2.
+ptrace=$(sysctl -n kernel.yama.ptrace_scope 2>/dev/null | head -n1)
+if [ "$ptrace" = "1" ] || [ "$ptrace" = "2" ]; then
+    tpass "OS.SYSCTL.KERNEL_YAMA_PTRACE_SCOPE" "kernel.yama.ptrace_scope=$ptrace"
+else
+    twarn "OS.SYSCTL.KERNEL_YAMA_PTRACE_SCOPE" "kernel.yama.ptrace_scope=${ptrace:-?} (attendu 1 ou 2)"
+fi
 sysctl_applied net.ipv4.conf.all.accept_redirects 0
 sysctl_applied net.ipv4.icmp_echo_ignore_broadcasts 1
 sysctl_applied net.ipv4.tcp_syncookies 1

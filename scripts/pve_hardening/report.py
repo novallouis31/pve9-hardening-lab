@@ -40,7 +40,10 @@ SCOPES = (
     (r"^ANS\.", "ANSSI BP-028"),
     (r"^CEPH\.", "Ceph"),
     (r"^COMM\.", "Communautaire (harbian/BP-028)"),
-    (r"^(OS|PVE|USR|SYS)\.", "PVE 9 / OS"),
+    (r"^PVE\.", "PVE 9"),
+    (r"^PBS\.", "PBS 4"),
+    (r"^PDM\.", "PDM 1"),
+    (r"^(OS|USR|SYS)\.", "Socle OS Debian 13"),
 )
 
 

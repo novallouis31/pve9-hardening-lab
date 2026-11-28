@@ -1,10 +1,50 @@
 # pve9-hardening-lab
 
-Lab de test de hardening pour **Proxmox VE 9.x** sur des VM **VirtualBox** locales.
+Lab de test de hardening pour les **trois produits Proxmox** : **Proxmox VE 9**,
+**Proxmox Backup Server 4** et **Proxmox Datacenter Manager 1**, sur des VM
+**VirtualBox** locales (et déployable sur bare-metal, voir PXE plus bas).
 
 Objectifs : mesurer la **conformite CIS Debian 13 / ANSSI BP-028 / Ceph**, verifier
-que le durcissement **ne casse ni Proxmox ni l'OS** (69 tests fonctionnels
-avant/apres), et produire un **rapport PDF du delta** par guide.
+que le durcissement **ne casse ni Proxmox ni l'OS** (tests fonctionnels
+avant/apres), et produire un **rapport de delta** par produit et par guide.
+
+> **Nouveau** : prise en charge de PBS et PDM sans modifier le comportement PVE.
+> État de l'art, choix adaptés et résultats :
+> [docs/ETAT-ART-PBS-PDM.md](docs/ETAT-ART-PBS-PDM.md).
+
+## Choix du produit (`--product`)
+
+| Option | Produit cible | Détection |
+|---|---|---|
+| `--product auto` (défaut) | détecte `pve-manager`, `proxmox-backup-server` ou `proxmox-datacenter-manager` | automatique, PVE prioritaire |
+| `--product pve` | Proxmox VE 9 | plans `cis`, `anssi`, `ceph`, `stack` |
+| `--product pbs` | Proxmox Backup Server 4 | plans `cis`, `stack` (cible `core`) |
+| `--product pdm` | Proxmox Datacenter Manager 1 | plans `cis`, `stack` (cible `core`) |
+
+PDM pouvant cohabiter avec PVE sur le même hôte, précisez toujours
+`--product pdm` dans ce cas. PBS/PDM partagent les scripts
+`guest/apply-pbs-pdm-core.sh`, `guest/audit-pbs-pdm.sh`,
+`guest/func-test-pbs-pdm.sh` et `guest/deharden-pbs-pdm.sh` (paramétrés par
+`PRODUCT=pbs|pdm`) ; PVE garde ses scripts historiques validés.
+
+```bash
+# cycle complet PBS
+python3 scripts/pve.py run --phase all --product pbs --level 2 --target core \
+    --run-func --ssh-port 2223 --key .keys/id_ed25519 \
+    --artifacts artifacts/cycle-pbs --report reports/pbs-level2.md --no-pdf
+
+# cycle complet PDM (PVE présent sur la même machine)
+python3 scripts/pve.py run --phase all --product pdm --level 2 --target core \
+    --run-func --ssh-port 2224 --key .keys/id_ed25519 \
+    --artifacts artifacts/cycle-pdm --report reports/pdm-level2.md --no-pdf
+
+# durcissement distant direct
+python3 scripts/pve.py harden --host 10.0.0.5 --product pbs --level 2 --key ~/.ssh/id_ed25519
+python3 scripts/pve.py deharden --host 10.0.0.5 --product pdm --key ~/.ssh/id_ed25519
+```
+
+Résultats PBS/PDM : [reports/pbs-level2.md](reports/pbs-level2.md) et
+[reports/pdm-level2.md](reports/pdm-level2.md).
 
 ## Durcir une instance Proxmox (usage rapide)
 
@@ -117,6 +157,15 @@ L'outillage est **integralement en Python** : il fonctionne sous Linux
 independantes) donne des resultats **strictement identiques** — voir
 [reports/rapport-validation-croisee.md](reports/rapport-validation-croisee.md).
 
+Résultats des nouveaux produits (niveau 2, 0 régression fonctionnelle) :
+
+| Produit | Version | PASS avant | PASS après | Échecs après | Améliorations | Tests fonctionnels |
+|---|---|---:|---:|---:|---:|---:|
+| **PBS** | 4.2.14-1 | 40 / 73 | **69 / 73** | **0** | +29 | 20 PASS / 0 FAIL |
+| **PDM** | 1.1.10 | 67 / 75 | **71 / 75** | **0** | +4 | 0 échec |
+
+Détail : [docs/ETAT-ART-PBS-PDM.md](docs/ETAT-ART-PBS-PDM.md).
+
 Le cycle **de-hardening -> PVE 9.2 a 9.3 -> re-hardening** a ete valide le
 27/11/2026 sur PVE 9.3.1 / noyau 7.0.14-30-pve : voir
 [reports/rapport-upgrade-9.3.md](reports/rapport-upgrade-9.3.md) et
@@ -193,7 +242,8 @@ La procédure est aussi disponible en PDF : `docs/DEPLOIEMENT-PXE.pdf`.
 pve9-hardening-lab/
 |-- scripts/
 |   |-- pve.py               CLI multiplateforme (point d'entree Python)
-|   |-- pve_hardening/       paquet Python (phases, rapports, SSH, PDF, VirtualBox)
+|   |-- pve_hardening/       paquet Python (phases, rapports, SSH, PDF, VirtualBox, produits)
+|   |   `-- products.py     profils PVE / PBS / PDM + détection automatique
 |   |-- ssh-tool.py          wrapper SSH/SFTP (paramiko) : test|exec|put|get
 |   |-- ssh-exec.py          execution d'une commande distante (usage unique)
 |   |-- deharden.sh          client bash de de-hardening (IP + mot de passe / cle)
@@ -212,6 +262,10 @@ pve9-hardening-lab/
 |   |-- upgrade-pve8to9.sh   migration majeure PVE 8 -> 9 (Debian 12 -> 13)
 |   |-- upgrade-pve9.sh      montee mineure PVE 9.x (ex. 9.2 -> 9.3)
 |   |-- deharden-pve.sh      de-hardening executed sur le noeud (restauration)
+|   |-- audit-pbs-pdm.sh     collecteur PBS 4 / PDM 1, LECTURE SEULE
+|   |-- apply-pbs-pdm-core.sh durcissement partagé PBS/PDM (PRODUCT=pbs|pdm)
+|   |-- func-test-pbs-pdm.sh tests fonctionnels PBS/PDM
+|   |-- deharden-pbs-pdm.sh  restauration PBS/PDM
 |   |-- reset-pristine.sh    retour a l'etat propre
 |   |-- bootstrap-sshkey.sh  installe la cle publique du lab
 |-- vendor/                  artefacts des projets (generes par `pve.py fetch-vendor`)
@@ -220,6 +274,7 @@ pve9-hardening-lab/
 |-- docs/PLAN-DE-TEST.md     protocole complet
 |-- docs/DE-HARDENING.md     de-hardening : restauration, upgrade, depannage
 |-- docs/CHOIX-PROJET.md     analyse comparative des projets GitHub
+|-- docs/ETAT-ART-PBS-PDM.md état de l'art + procédure adaptée PBS/PDM
 |-- docs/LINUX.md            utilisation sous Linux (Ubuntu, SLES, RHEL)
 |-- docs/DEPLOIEMENT-AUTOMATIQUE.md  creation de la VM PVE sans intervention
 |-- docs/DEPLOIEMENT-PXE.md  deploiement bare-metal : DHCP/TFTP/iPXE + answer file HTTP

@@ -29,23 +29,18 @@ from .config import (
     ensure_dir,
 )
 from .console import console
+from .products import Product, resolve
 from .report import write_report
 from .ssh import Ssh, SshError
 
-#: Cibles de durcissement appliquees sur le noeud.
+#: Cibles de durcissement PVE (conserve pour compatibilite).
 TARGETS = {
     "core": ("apply-homesec-core.sh", "guide PVE 9 + CIS Debian 13"),
     "anssi": ("apply-anssi.sh", "ANSSI BP-028 (niveaux M/I/R/E)"),
     "ceph": ("apply-ceph.sh", "Ceph (cephx, msgr2, permissions)"),
 }
 
-#: Suites de tests fonctionnels : (fichier invite, motif du rapport distant).
-FUNC_SUITES = (
-    ("func-test-pve.sh", "fonctionnel-", "PVE"),
-    ("func-test-os.sh", "fonctionnel-os-", "OS"),
-)
-
-#: Modules d'audit supplementaires charges via AUDIT_EXTRA.
+#: Modules d'audit supplementaires charges via AUDIT_EXTRA (PVE uniquement).
 AUDIT_EXTRA_MODULES = ("anssi", "ceph", "cis13", "communautaire")
 
 
@@ -56,6 +51,7 @@ class Options:
     phase: str = "all"
     target: str = "core"
     level: int = 1
+    product: str = "auto"
     ssh_host: str = DEFAULT_SSH_HOST
     ssh_port: int = DEFAULT_SSH_PORT
     ssh_user: str = DEFAULT_SSH_USER
@@ -98,6 +94,8 @@ class Runner:
         self.after_dir: Path | None = None
         self.before_func: Path | None = None
         self.after_func: Path | None = None
+        self.product: Product | None = None
+        self.product_version: str = ""
 
     # ------------------------------------------------------------- utilitaires
     def _assert_ssh(self) -> None:
@@ -105,16 +103,37 @@ class Runner:
             console.error("Connexion SSH impossible vers {}@{}:{}".format(
                 self.opt.ssh_user, self.opt.ssh_host, self.opt.ssh_port))
             console.error("Verifiez :")
-            console.error("  1. la VM est demarree et l'installation de PVE est terminee")
+            console.error("  1. la VM est demarree et l'installation du produit est terminee")
             console.error("  2. la redirection NAT est active (port {} -> 22)".format(self.opt.ssh_port))
             console.error("  3. la cle publique du lab est installee (phase bootstrap)")
             raise SshError("SSH indisponible")
 
-    def _install_ssh_pubkey(self) -> None:
-        """Reinjecte la cle publique du lab dans le fichier partage Proxmox.
+    def _resolve_product(self) -> Product:
+        """Detecte (ou valide) le produit cible une seule fois par cycle."""
+        if self.product is not None:
+            return self.product
+        try:
+            product, version = resolve(self.opt.product, self.ssh)
+        except ValueError as exc:
+            console.error(str(exc))
+            console.dim("  precisionnez --product pve|pbs|pdm si la detection est ambigue.")
+            raise SshError("produit Proxmox non reconnu") from exc
+        self.product = product
+        self.product_version = version
+        console.write(
+            "  produit  : {} ({})".format(
+                product.label, version or "version inconnue"
+            )
+        )
+        return product
 
-        Indispensable : la restauration d'un snapshot reinitialise
-        ``/etc/pve/priv/authorized_keys`` et l'acces par cle est perdu.
+    def _install_ssh_pubkey(self) -> None:
+        """Reinjecte la cle publique du lab dans le fichier d'autorisation.
+
+        PVE partage ``/etc/pve/priv/authorized_keys`` entre les noeuds du
+        cluster ; PBS et PDM utilisent le fichier standard ``/root/.ssh``.
+        La restauration d'un snapshot reinitialise ces fichiers : sans
+        reinjection, l'acces par cle est perdu apres chaque cycle.
         """
         pub_file = Path(self.opt.key_path).with_suffix(".pub")
         if not pub_file.exists():
@@ -122,13 +141,24 @@ class Runner:
         pub = pub_file.read_text(encoding="utf-8").strip()
         if not pub:
             return
-        cmd = (
-            "grep -qF '{pub}' /etc/pve/priv/authorized_keys 2>/dev/null || "
-            "printf '%s\\n' '{pub}' >> /etc/pve/priv/authorized_keys; "
-            "chmod 0600 /etc/pve/priv/authorized_keys 2>/dev/null || true; "
-            "systemctl reload pvedaemon 2>/dev/null || true; "
-            "grep -c 'ssh-' /etc/pve/priv/authorized_keys 2>/dev/null || echo 0"
-        ).format(pub=pub)
+        product = self.product
+        if product is not None and product.key != "pve":
+            target = "/root/.ssh/authorized_keys"
+            cmd = (
+                "mkdir -p /root/.ssh && chmod 0700 /root/.ssh; "
+                "grep -qF '{pub}' {target} 2>/dev/null || "
+                "printf '%s\\n' '{pub}' >> {target}; "
+                "chmod 0600 {target}; "
+                "grep -c 'ssh-' {target} 2>/dev/null || echo 0"
+            ).format(pub=pub, target=target)
+        else:
+            cmd = (
+                "grep -qF '{pub}' /etc/pve/priv/authorized_keys 2>/dev/null || "
+                "printf '%s\\n' '{pub}' >> /etc/pve/priv/authorized_keys; "
+                "chmod 0600 /etc/pve/priv/authorized_keys 2>/dev/null || true; "
+                "systemctl reload pvedaemon 2>/dev/null || true; "
+                "grep -c 'ssh-' /etc/pve/priv/authorized_keys 2>/dev/null || echo 0"
+            ).format(pub=pub)
         try:
             res = self.ssh.exec(cmd)
             count = 0
@@ -136,9 +166,7 @@ class Runner:
             if m:
                 count = int(m.group(1))
             console.dim(
-                "  cle publique du lab installee dans /etc/pve/priv/authorized_keys ({} cle(s))".format(
-                    count
-                )
+                "  cle publique du lab installee ({} cle(s))".format(count)
             )
         except SshError:
             pass
@@ -162,10 +190,13 @@ class Runner:
         """Copie les collecteurs, les execute et recupere les resultats."""
         self._assert_ssh()
         self._install_ssh_pubkey()
+        product = self._resolve_product()
 
-        self._copy_to_guest(GUEST_DIR / "audit-pve.sh", "/root/audit-pve.sh")
-        self.ssh.exec("chmod +x /root/audit-pve.sh")
-        for extra in self.opt.audit_extra:
+        audit_script = product.audit_script
+        self._copy_to_guest(GUEST_DIR / audit_script, "/root/{}".format(audit_script))
+        self.ssh.exec("chmod +x /root/{}".format(audit_script))
+        extras = list(self.opt.audit_extra) if product.key == "pve" else []
+        for extra in extras:
             local = GUEST_DIR / "audit-{}.sh".format(extra)
             if not local.exists():
                 console.warn("  module d'audit absent : {}".format(local.name))
@@ -174,8 +205,10 @@ class Runner:
             self.ssh.exec("chmod +x /root/audit-{}.sh".format(extra))
 
         remote = "/tmp/audit-{}".format(label)
-        env_prefix = "AUDIT_EXTRA={} ".format(",".join(self.opt.audit_extra)) if self.opt.audit_extra else ""
-        res = self.ssh.exec("{}bash /root/audit-pve.sh {}".format(env_prefix, remote))
+        env_prefix = "AUDIT_EXTRA={} ".format(",".join(extras)) if extras else ""
+        if product.key != "pve":
+            env_prefix += "PRODUCT={} ".format(product.key)
+        res = self.ssh.exec("{}bash /root/{} {}".format(env_prefix, audit_script, remote))
 
         out = res.out or ""
         m = re.search(r"PASS=(\d+)\s+FAIL=(\d+)\s+NA=(\d+)\s+INFO=(\d+)\s+TOTAL=(\d+)", out)
@@ -201,6 +234,7 @@ class Runner:
         """Execute les suites de tests fonctionnels et archive le rapport unifie."""
         self._assert_ssh()
         self._install_ssh_pubkey()
+        product = self._resolve_product()
 
         remote = "/tmp/func-{}".format(label)
         stamp = _stamp()
@@ -210,7 +244,7 @@ class Runner:
         total_fail = 0
         combined: list[str] = []
 
-        for guest_file, pattern, tag in FUNC_SUITES:
+        for guest_file, pattern, tag in product.func_suites():
             local = GUEST_DIR / guest_file
             if not local.exists():
                 console.warn("  suite de tests absente : {}".format(guest_file))
@@ -220,7 +254,8 @@ class Runner:
             self.ssh.exec("chmod +x {}".format(remote_script))
 
             console.dim("  tests fonctionnels {} ({})...".format(tag, label))
-            res = self.ssh.exec("bash {} {}".format(remote_script, remote))
+            env_prefix = "PRODUCT={} ".format(product.key) if product.key != "pve" else ""
+            res = self.ssh.exec("{}bash {} {}".format(env_prefix, remote_script, remote))
             failures = len(
                 [ln for ln in (res.out or "").splitlines() if re.match(r"^@@TEST\s+\S+\s+FAIL", ln)]
             )
@@ -260,21 +295,32 @@ class Runner:
         """Applique le durcisseur demande sur le noeud."""
         self._assert_ssh()
         self._install_ssh_pubkey()
-        console.step("apply - cible : {}".format(self.opt.target))
+        product = self._resolve_product()
+        console.step("apply - {} / cible : {}".format(product.short, self.opt.target))
 
         if self.opt.target in ("abua", "mrmasterbay"):
+            if product.key != "pve":
+                console.error("les assistants interactifs sont specifiques a Proxmox VE.")
+                raise SshError("assistant non disponible")
             self._apply_assistant()
             return
 
-        script, description = TARGETS[self.opt.target]
-        console.dim("  {} : {}".format(script, description))
+        try:
+            script = product.script_for_target(self.opt.target)
+        except ValueError as exc:
+            console.error(str(exc))
+            raise SshError("cible de durcissement invalide") from exc
+        console.dim("  {} : {}".format(script, product.label))
         self._copy_to_guest(GUEST_DIR / script, "/root/{}".format(script))
-        res = self.ssh.exec("LEVEL={} bash /root/{}".format(self.opt.level, script))
+        prefix = "{} ".format(product.apply_env) if product.apply_env else ""
+        res = self.ssh.exec(
+            "{}LEVEL={} bash /root/{}".format(prefix, self.opt.level, script)
+        )
         for line in (res.out or "").splitlines():
             if re.match(r"^\s*(===|\[|    )", line):
                 console.dim(line)
         if not res.ok:
-            console.error("apply-{} a echoue (code {}).".format(script, res.code))
+            console.error("{} a echoue (code {}).".format(script, res.code))
             if res.err:
                 console.error(res.err.strip())
             raise SshError("echec du durcissement")
@@ -325,8 +371,11 @@ class Runner:
         )
         console.write("")
         console.dim(
-            "Sur Proxmox, /root/.ssh/authorized_keys est un lien vers "
+            "Sur Proxmox VE, /root/.ssh/authorized_keys est un lien vers "
             "/etc/pve/priv/authorized_keys (partage entre les noeuds du cluster)."
+        )
+        console.dim(
+            "Sur PBS et PDM, le fichier standard /root/.ssh/authorized_keys est utilise."
         )
 
     # ----------------------------------------------------------------- cycle
@@ -336,6 +385,10 @@ class Runner:
         if phase == "bootstrap":
             self.bootstrap()
             return 0
+
+        # Resolution unique du produit : detection automatique ou --product.
+        self._assert_ssh()
+        self._resolve_product()
 
         if phase in ("baseline", "all"):
             console.step("baseline - audit AVANT hardening")
@@ -359,7 +412,12 @@ class Runner:
                 self.after_dir,
                 report_path=self.opt.report_path,
                 pdf_path=self.opt.pdf_path,
-                title=self.opt.report_title or "Comparatif de hardening - Proxmox VE 9",
+                title=self.opt.report_title
+                or (
+                    self.product.report_title
+                    if self.product is not None
+                    else "Comparatif de hardening - Proxmox"
+                ),
                 before_func=self.before_func,
                 after_func=self.after_func,
                 no_pdf=self.opt.no_pdf,

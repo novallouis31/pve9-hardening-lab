@@ -47,13 +47,15 @@ def _add_ssh_options(parser: argparse.ArgumentParser) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pve.py",
-        description="Lab de test de hardening Proxmox VE 9 (multiplateforme).",
+        description="Lab de test de hardening Proxmox (PVE, PBS, PDM), multiplateforme.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Exemples :\n"
             "  pve.py fetch-vendor\n"
             "  pve.py run --phase baseline --audit-extra anssi,ceph,cis13,communautaire\n"
             "  pve.py run --phase all --target core --level 2 --run-func\n"
+            "  pve.py run --phase all --product pbs --level 2 --run-func\n"
+            "  pve.py run --phase all --product pdm --level 2 --run-func\n"
             "  pve.py report --before artifacts/baseline-x --after artifacts/after-y\n"
             "  pve.py snapshot --action create --name pristine\n"
         ),
@@ -73,9 +75,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--target",
         default="core",
         choices=("core", "anssi", "ceph", "abua", "mrmasterbay"),
-        help="durcisseur a appliquer",
+        help="durcisseur a appliquer (PBS/PDM : core uniquement)",
     )
     p_run.add_argument("--level", type=int, default=1, choices=(1, 2, 3, 4), help="niveau de durcissement")
+    p_run.add_argument(
+        "--product",
+        default="auto",
+        choices=("auto", "pve", "pbs", "pdm"),
+        help="produit cible (auto = detection sur la cible)",
+    )
     p_run.add_argument(
         "--audit-extra",
         default="",
@@ -140,11 +148,12 @@ def build_parser() -> argparse.ArgumentParser:
         "harden",
         help="durcit une instance Proxmox distante (niveau, IP, cle ou mot de passe)",
         description=(
-            "Durcit une instance Proxmox VE distante.\n\n"
+            "Durcit une instance Proxmox distante (PVE, PBS ou PDM).\n\n"
             "Exemples :\n"
             "  pve.py harden --host 192.168.1.50 --level 2 --password secret\n"
             "  pve.py harden --host 10.0.0.5 --level 3 --key ~/.ssh/id_ed25519\n"
-            "  pve.py harden --host 10.0.0.5 --level 2 --password secret --audit\n"
+            "  pve.py harden --host 10.0.0.5 --product pbs --level 2 --password secret\n"
+            "  pve.py harden --host 10.0.0.5 --product pdm --level 2 --password secret --audit\n"
             "  pve.py harden --host 10.0.0.5 --level 2 --password secret --dry-run\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -167,6 +176,12 @@ def build_parser() -> argparse.ArgumentParser:
         default="stack",
         choices=("cis", "anssi", "ceph", "stack"),
         help="plan applique : CIS seul, ANSSI seul, Ceph seul, ou la pile complete",
+    )
+    p_hard.add_argument(
+        "--product",
+        default="auto",
+        choices=("auto", "pve", "pbs", "pdm"),
+        help="produit cible (auto = detection ; PBS/PDM : plans cis ou stack)",
     )
     p_hard.add_argument("--dry-run", action="store_true", help="simule sans modifier")
     p_hard.add_argument("--yes", action="store_true", help="ne demande pas de confirmation")
@@ -207,6 +222,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_deh.add_argument("--dry-run", action="store_true", help="simule sans modifier")
     p_deh.add_argument("--keep-packages", action="store_true", help="conserve les paquets installes")
+    p_deh.add_argument(
+        "--product",
+        default="auto",
+        choices=("auto", "pve", "pbs", "pdm"),
+        help="produit cible (auto = detection sur la cible)",
+    )
     p_deh.add_argument("--report", default="", help="chemin du rapport Markdown")
     p_deh.add_argument("--ssh-timeout", type=int, default=3600, help="timeout SSH (secondes)")
 
@@ -275,6 +296,7 @@ def main(argv: list[str] | None = None) -> int:
             phase=args.phase,
             target=args.target,
             level=args.level,
+            product=args.product,
             ssh_host=args.ssh_host,
             ssh_port=args.ssh_port,
             ssh_user=args.ssh_user,
@@ -379,6 +401,7 @@ def main(argv: list[str] | None = None) -> int:
             key=args.key,
             password=args.password,
             plan=args.plan,
+            product=args.product,
             dry_run=args.dry_run,
             assume_yes=args.yes,
             audit=args.audit,
@@ -402,6 +425,7 @@ def main(argv: list[str] | None = None) -> int:
             user=args.user,
             key=args.key,
             password=args.password,
+            product=args.product,
             dry_run=args.dry_run,
             keep_packages=args.keep_packages,
             report=args.report,

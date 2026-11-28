@@ -126,6 +126,26 @@ python3 scripts/pve.py report --before artifacts/<baseline> --after artifacts/<v
     --report reports/mon-rapport.md --pdf reports/mon-rapport.pdf
 ```
 
+### Cas PBS et PDM
+
+Le principe PXE/iPXE est identique : utiliser le média d'installation du produit
+concerné (`proxmox-backup-server_4.x.iso`, `proxmox-datacenter-manager_1.x.iso`)
+et son answer file auto-install. Les points de vigilance spécifiques :
+
+* **PBS** : pas de cluster `/etc/pve`, donc pas de `/etc/pve/priv/authorized_keys`.
+  Le script `pve.py` installe la clé du lab dans `/root/.ssh/authorized_keys`
+  (aphore `bootstrap` mis à jour). La détection produit se base sur
+  `dpkg-query -W proxmox-backup-server`.
+* **PDM** : peut être installé sur le même hôte que PVE ; dans ce cas
+  `--product pdm` est obligatoire (la détection auto choisit PVE). Le port web
+  est 8443.
+* **Ordre de déploiement recommandé** : PVE → PBS → PDM, avec un cycle
+  `baseline → apply → verify` complet pour chaque produit avant de passer au
+  suivant.
+* **PXE bare-metal** : la validation complète nécessite une machine physique avec
+  UEFI PXE ; elle n'a pas pu être réalisée dans le lab VirtualBox. La validation
+  sur VM (redirection NAT + ISO) couvre en revanche tout le cycle de hardening.
+
 ## Fichiers fournis
 
 | Fichier | Rôle |

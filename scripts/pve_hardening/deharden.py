@@ -1,8 +1,8 @@
-"""De-hardening d'une instance Proxmox VE (equivalent de scripts/deharden.sh).
+"""De-hardening d'une instance Proxmox (equivalent de scripts/deharden.sh).
 
 Cette implementation partage la logique avec le client bash : elle copie le
-script distant ``guest/deharden-pve.sh`` sur la cible, l'execute et recupere
-le rapport Markdown produit.
+script distant (``deharden-pve.sh`` pour PVE, ``deharden-pbs-pdm.sh`` pour PBS
+et PDM) sur la cible, l'execute et recupere le rapport Markdown produit.
 
 Le client bash reste la reference pour les environnements sans Python ; les
 deux implementations exploitent le MEME script distant, donc le comportement
@@ -17,10 +17,8 @@ from pathlib import Path
 
 from .config import GUEST_DIR
 from .console import console
+from .products import Product, resolve
 from .ssh import Ssh, SshError
-
-#: Script distant execute sur la cible.
-REMOTE_SCRIPT_NAME = "deharden-pve.sh"
 
 
 @dataclass
@@ -32,6 +30,7 @@ class DehardenOptions:
     user: str = "root"
     key: str = ""
     password: str = ""
+    product: str = "auto"
     dry_run: bool = False
     keep_packages: bool = False
     report: str = ""
@@ -40,11 +39,11 @@ class DehardenOptions:
     guest_dir: Path = field(default_factory=lambda: GUEST_DIR)
 
 
-def _local_script(options: DehardenOptions) -> Path:
+def _local_script(options: DehardenOptions, product: Product) -> Path:
     """Localise le script distant a copier."""
     if options.script:
         return Path(options.script)
-    return options.guest_dir / REMOTE_SCRIPT_NAME
+    return options.guest_dir / product.deharden_script
 
 
 def deharden(options: DehardenOptions) -> int:
@@ -52,11 +51,6 @@ def deharden(options: DehardenOptions) -> int:
     console.step("De-hardening de l'instance Proxmox")
     console.write("  cible  : {}@{}:{}".format(options.user, options.host, options.port))
     console.write("  mode   : {}".format("simulation" if options.dry_run else "application"))
-
-    script = _local_script(options)
-    if not script.exists():
-        console.error("Script distant introuvable : {}".format(script))
-        return 1
 
     key = options.key or None
     password = options.password or None
@@ -72,8 +66,6 @@ def deharden(options: DehardenOptions) -> int:
         password=password,
         timeout=options.timeout,
     )
-    remote_script = "/tmp/{}-$$.sh".format(REMOTE_SCRIPT_NAME)
-    remote_report = "/tmp/deharden-report-$$.md"
 
     try:
         # ------------------------------------------------------ connectivite
@@ -87,15 +79,33 @@ def deharden(options: DehardenOptions) -> int:
 
         # --------------------------------------------- verification de la cible
         console.step("2. verification de la cible")
-        res = ssh.exec("hostname; cat /etc/pve/version 2>/dev/null || echo '(pas de /etc/pve/version)'")
-        for line in (res.out or "").splitlines():
-            if line.strip():
-                console.write("  " + line.strip())
-        if "PROXMOX_OK" not in (ssh.exec("test -d /etc/pve && echo PROXMOX_OK").out or ""):
-            console.error("  la cible ne semble pas etre un noeud Proxmox (/etc/pve absent).")
-            console.dim("  le de-hardening est specifique a Proxmox VE : abandon.")
+        try:
+            product, version = resolve(options.product, ssh)
+        except ValueError as exc:
+            console.error("  {}".format(exc))
             return 1
-        console.write("  noeud Proxmox confirme", "green")
+        console.write("  produit : {} ({})".format(
+            product.label, version or "version inconnue"))
+        check = ssh.exec(
+            "test -d {dir} && echo PRODUCT_OK || echo PRODUCT_MISSING".format(
+                dir=product.config_dir
+            )
+        )
+        if "PRODUCT_OK" not in (check.out or ""):
+            console.error(
+                "  la cible ne contient pas {} : {}".format(
+                    product.config_dir, product.label
+                )
+            )
+            return 1
+        console.write("  {} confirme".format(product.label), "green")
+
+        script = _local_script(options, product)
+        if not script.exists():
+            console.error("Script distant introuvable : {}".format(script))
+            return 1
+        remote_script = "/tmp/{}-$$.sh".format(product.deharden_script)
+        remote_report = "/tmp/deharden-report-$$.md"
 
         # ------------------------------------------------------- transfert
         console.step("3. transfert du script distant")
@@ -110,8 +120,11 @@ def deharden(options: DehardenOptions) -> int:
         if options.keep_packages:
             args.append("--keep-packages")
         args.append("--report {}".format(remote_report))
-        cmd = "chmod 700 '{s}' && bash '{s}' {a}; rc=$?; rm -f '{s}'; exit $rc".format(
-            s=remote_script, a=" ".join(args)
+        cmd = (
+            "chmod 700 '{s}' && PRODUCT={p} bash '{s}' {a}; "
+            "rc=$?; rm -f '{s}'; exit $rc"
+        ).format(
+            s=remote_script, a=" ".join(args), p=product.key
         )
         res = ssh.exec(cmd)
         for line in (res.out or "").splitlines():
@@ -121,8 +134,8 @@ def deharden(options: DehardenOptions) -> int:
 
         # ------------------------------------------------------- rapport
         console.step("5. rapport")
-        local_report = options.report or "deharden-{}.md".format(
-            re.sub(r"[^A-Za-z0-9_.-]", "_", options.host)
+        local_report = options.report or "deharden-{}-{}.md".format(
+            product.key, re.sub(r"[^A-Za-z0-9_.-]", "_", options.host)
         )
         try:
             Path(local_report).parent.mkdir(parents=True, exist_ok=True)

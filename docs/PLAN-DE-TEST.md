@@ -1,4 +1,4 @@
-# Plan de test de hardening — Proxmox VE 9 sur VirtualBox
+# Plan de test de hardening — Proxmox VE 9 / PBS 4 / PDM 1 sur VirtualBox
 
 ## Contexte materiel (releve le 10-11/2026)
 
@@ -284,11 +284,79 @@ python3 scripts/gen-validation-deharden.py . --pdf
 | 1.2.1.1 UEFI Secure Boot | VirtualBox 7.2 n'expose pas de Secure Boot |
 | 1.2.1.2 Kernel Lockdown | depend du Secure Boot |
 | 3.x Cluster / Ceph | un seul noeud, pas de virtualisation imbriquee |
-| 4.x PBS / 3-2-1 | necessite un noeud Proxmox Backup Server |
+| 4.x PBS / 3-2-1 | validé séparément avec `proxmox2` (PBS 4.2.14-1), voir section PBS/PDM ci-dessous |
 | 2.3.1/2.3.2 certificats tiers + renouvellement | possible mais hors perimetre du premier passage |
 
 Ces controles sont declares `N/A` par `audit-pve.sh`, pas passes sous silence :
 ils apparaissent dans la synthese sans penaliser le score.
+
+## Cycle PBS 4 / PDM 1 — extension du protocole
+
+### Matériel de laboratoire
+
+| VM | Rôle | Accès | Snapshot |
+|---|---|---|---|
+| `proxmox2` | PBS 4.2.14-1 (PVE purgé) | `127.0.0.1:2223`, clé `.keys/id_ed25519` | `pre-pbs-pdm-hardening` |
+| `proxmox3` | PVE 9.2.28 + PDM 1.1.10 (cohabitation) | `127.0.0.1:2224`, clé du lab | `pre-pbs-pdm-hardening` |
+
+PBS s'installe sur un hôte PVE uniquement après
+`touch /please-remove-proxmox-ve` puis purge de `proxmox-ve`/`pve-manager`.
+PDM s'installe à côté de PVE sans conflit. Comme PVE est détecté en priorité,
+les cycles PDM utilisent **toujours `--product pdm`**.
+
+### Étapes (identiques à PVE, avec `--product`)
+
+```bash
+# 0. snapshot (VM éteinte de préférence)
+VBoxManage snapshot proxmox2 take pre-pbs-pdm-hardening
+
+# 1. après restauration d'une snapshot, synchroniser l'horloge
+#    (sinon les horodatages — et les snapshots PBS — sont décalés)
+ssh -p 2223 root@127.0.0.1 'chronyc makestep'
+
+# 2. dry-run obligatoire
+python3 scripts/pve.py harden --host 127.0.0.1 --port 2223 --product pbs \
+    --key .keys/id_ed25519 --level 2 --plan stack --dry-run --yes
+
+# 3. cycle complet : baseline → apply → verify + tests fonctionnels → rapport
+python3 scripts/pve.py run --phase all --product pbs --level 2 --target core \
+    --run-func --ssh-port 2223 --key .keys/id_ed25519 \
+    --artifacts artifacts/cycle-pbs-final --report reports/pbs-level2.md --no-pdf
+
+# 4. rollback
+python3 scripts/pve.py deharden --host 127.0.0.1 --port 2223 --product pbs \
+    --key .keys/id_ed25519 --dry-run          # simulation d'abord
+python3 scripts/pve.py deharden --host 127.0.0.1 --port 2223 --product pbs \
+    --key .keys/id_ed25519 --report reports/pbs-deharden.md
+```
+
+Remplacer `pbs`/`2223` par `pdm`/`2224` pour PDM.
+
+### Contrôles spécifiques ajoutés
+
+* `PBS.AUDITD.WATCH` / `PDM.AUDITD.WATCH` : règle auditd sur le répertoire de
+  configuration produit ;
+* `PBS.FILE.*` / `PDM.FILE.*` : permissions réelles (`proxy.key`,
+  `authkey.key`, `api.key`, `domains.cfg`, `remotes.cfg`…) ;
+* `PBS.CERT.KEYMATCH` / `PDM.CERT.KEYMATCH` : correspondance certificat/clé ;
+* `PBS.F2B.JAIL` / `PDM.F2B.JAIL` : jail fail2ban sur le port 8007 / 8443,
+  avec filtre correspondant au format de log réel ;
+* `PBS.SVC.*`, `PDM.SVC.*`, `*.PORT` : services et port d'écoute ;
+* tests fonctionnels : `FT.WEB.HTTPS`, `FT.API.JSON`, `FT.CONFIG.READ`,
+  `FT.DATA.WRITE`, `FT.CLI`, `FT.CLI.DATASTORE`, `FT.CERT.*`.
+
+Les suites fonctionnelles ignorent les unités systemd `not-found` (restes de
+paquets désinstallés, typiquement `pve-daily-update.timer` après conversion
+PVE → PBS) : ce ne sont pas des services réellement en échec.
+
+### Résultats attendus (validés le 28-11-2026)
+
+| Produit | Avant | Après | Régressions | Fonctionnel |
+|---|---|---|---|---|
+| PBS 4.2.14-1 | 40 PASS / 29 FAIL | 69 PASS / 0 FAIL | 0 | 20 PASS / 0 FAIL |
+| PDM 1.1.10 | 67 PASS / 4 FAIL | 71 PASS / 0 FAIL | 0 | 0 échec |
+
+Voir [ETAT-ART-PBS-PDM.md](ETAT-ART-PBS-PDM.md) pour l'analyse complète.
 
 ## Livrables attendus
 
