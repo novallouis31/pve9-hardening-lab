@@ -98,6 +98,8 @@ class Product:
         suites: list[tuple[str, str, str]] = []
         if self.func_script:
             suites.append((self.func_script, "fonctionnel-", self.short))
+        if self.key == "pve":
+            suites.append(("func-test-cluster.sh", "fonctionnel-cluster-", "Cluster/Ceph"))
         suites.append(("func-test-os.sh", "fonctionnel-os-", "OS"))
         return suites
 

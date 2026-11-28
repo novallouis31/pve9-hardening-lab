@@ -283,7 +283,7 @@ python3 scripts/gen-validation-deharden.py . --pdf
 |---|---|
 | 1.2.1.1 UEFI Secure Boot | VirtualBox 7.2 n'expose pas de Secure Boot |
 | 1.2.1.2 Kernel Lockdown | depend du Secure Boot |
-| 3.x Cluster / Ceph | un seul noeud, pas de virtualisation imbriquee |
+| 3.x Cluster / Ceph | validé sur 3 nœuds avec Ceph Squid — [CLUSTER-CEPH.md](CLUSTER-CEPH.md) |
 | 4.x PBS / 3-2-1 | validé séparément avec `proxmox2` (PBS 4.2.14-1), voir section PBS/PDM ci-dessous |
 | 2.3.1/2.3.2 certificats tiers + renouvellement | possible mais hors perimetre du premier passage |
 

@@ -90,6 +90,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="modules d'audit supplementaires (anssi,ceph,cis13,communautaire)",
     )
     p_run.add_argument("--run-func", action="store_true", help="executer les tests fonctionnels")
+    p_run.add_argument(
+        "--mgmt-cidr",
+        default="",
+        help="CIDR(s) de management autorises, separes par des virgules (ex. 10.0.2.0/24,10.10.10.0/24)",
+    )
     p_run.add_argument("--skip-vendor-verify", action="store_true", help="ne pas verifier les artefacts")
     p_run.add_argument("--artifacts", default=str(ARTIFACTS_DIR), help="repertoire des artefacts")
     p_run.add_argument("--report", default="", help="chemin du rapport Markdown")
@@ -184,6 +189,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="produit cible (auto = detection ; PBS/PDM : plans cis ou stack)",
     )
     p_hard.add_argument("--dry-run", action="store_true", help="simule sans modifier")
+    p_hard.add_argument(
+        "--mgmt-cidr",
+        default="",
+        help="CIDR(s) de management autorises, separes par des virgules",
+    )
     p_hard.add_argument("--yes", action="store_true", help="ne demande pas de confirmation")
     p_hard.add_argument("--audit", action="store_true", help="execute l'audit apres durcissement")
     p_hard.add_argument(
@@ -297,6 +307,7 @@ def main(argv: list[str] | None = None) -> int:
             target=args.target,
             level=args.level,
             product=args.product,
+            mgmt_cidr=args.mgmt_cidr,
             ssh_host=args.ssh_host,
             ssh_port=args.ssh_port,
             ssh_user=args.ssh_user,
@@ -402,6 +413,7 @@ def main(argv: list[str] | None = None) -> int:
             password=args.password,
             plan=args.plan,
             product=args.product,
+            mgmt_cidr=args.mgmt_cidr,
             dry_run=args.dry_run,
             assume_yes=args.yes,
             audit=args.audit,

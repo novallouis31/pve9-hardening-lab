@@ -48,6 +48,7 @@ class HardenOptions:
     password: str = ""
     plan: str = "stack"
     product: str = "auto"
+    mgmt_cidr: str = ""
     dry_run: bool = False
     assume_yes: bool = False
     audit: bool = False
@@ -68,11 +69,13 @@ def _confirm(prompt: str) -> bool:
     return answer.strip().lower() in ("o", "y", "yes", "oui")
 
 
-def _apply_prefix(product: Product, level: int) -> str:
+def _apply_prefix(product: Product, level: int, mgmt_cidr: str = "") -> str:
     """Prefixe d'environnement pour executer un script d'application."""
     parts = []
     if product.apply_env:
         parts.append(product.apply_env)
+    if mgmt_cidr:
+        parts.append("MGMT_CIDR={}".format(mgmt_cidr))
     parts.append("LEVEL={}".format(level))
     return " ".join(parts)
 
@@ -149,7 +152,7 @@ def harden(options: HardenOptions) -> int:
                 console.write("  --- {} niveau {} (DRY-RUN) ---".format(script, level))
                 res = ssh.exec(
                     "{} DRY_RUN=1 bash /root/{}".format(
-                        _apply_prefix(product, level), script
+                        _apply_prefix(product, level, options.mgmt_cidr), script
                     )
                 )
                 for line in (res.out or "").splitlines():
@@ -196,7 +199,7 @@ def harden(options: HardenOptions) -> int:
             console.write("  --- {} (niveau {}) ---".format(script, level))
             ssh.put(local, "/root/{}".format(script))
             res = ssh.exec(
-                "{} bash /root/{}".format(_apply_prefix(product, level), script)
+                "{} bash /root/{}".format(_apply_prefix(product, level, options.mgmt_cidr), script)
             )
             for line in (res.out or "").splitlines():
                 if re.match(r"^\s*(===|\[|    )", line):

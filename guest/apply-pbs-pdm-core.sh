@@ -29,6 +29,8 @@ LEVEL="${LEVEL:-1}"
 PRODUCT="${PRODUCT:-pbs}"
 ADMIN_USER="${ADMIN_USER:-proxmoxadmin}"
 MGMT_CIDR="${MGMT_CIDR:-10.0.2.0/24}"
+#: Liste de CIDR separes par des virgules ou espaces (management + cluster).
+MGMT_CIDR="$(printf '%s' "$MGMT_CIDR" | tr ' ,' ',')"
 #: Pare-feu nftables opt-in : la politique par defaut est DROP sur l'entree.
 #: Activez-le apres avoir verifie que SSH et le port web sont joignables.
 ENABLE_NFT_FIREWALL="${ENABLE_NFT_FIREWALL:-0}"

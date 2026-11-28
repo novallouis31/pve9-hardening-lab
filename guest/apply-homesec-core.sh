@@ -25,6 +25,20 @@ export LC_ALL=C
 DRY_RUN="${DRY_RUN:-0}"
 LEVEL="${LEVEL:-1}"
 MGMT_CIDR="${MGMT_CIDR:-10.0.2.0/24}"
+#: Plusieurs CIDR peuvent etre separes par des virgules ou des espaces
+#: (management + reseau de cluster/Ceph). OpenSSH accepte une liste de
+#: patterns separes par des virgules dans 'Match Address'.
+MGMT_CIDR="$(printf '%s' "$MGMT_CIDR" | tr ' ,' ',')"
+MGMT_RULES=""
+for c in $(printf '%s' "$MGMT_CIDR" | tr ',' ' '); do
+    MGMT_RULES+="IN ACCEPT -source $c -p tcp -dport 22 # SSH admin"$'\n'
+    MGMT_RULES+="IN ACCEPT -source $c -p tcp -dport 8006 # GUI Proxmox/API"$'\n'
+    MGMT_RULES+="IN ACCEPT -source $c -p tcp -dport 3128 # SPICE"$'\n'
+    MGMT_RULES+="IN ACCEPT -source $c -p udp -dport 5404:5405 # Corosync/knet"$'\n'
+    MGMT_RULES+="IN ACCEPT -source $c -p tcp -dport 6789 # Ceph MON v1"$'\n'
+    MGMT_RULES+="IN ACCEPT -source $c -p tcp -dport 3300 # Ceph MON v2 (msgr2)"$'\n'
+    MGMT_RULES+="IN ACCEPT -source $c -p tcp -dport 6800:7300 # Ceph OSD/MGR"$'\n'
+done
 ADMIN_USER="${ADMIN_USER:-pveadmin}"
 TS="$(date +%Y%m%d_%H%M%S)"
 BACKUP_DIR="/root/hardening-backups/$TS"
@@ -722,9 +736,7 @@ policy_in: DROP
 policy_out: ACCEPT
 
 [RULES]
-IN ACCEPT -source $MGMT_CIDR -p tcp -dport 22 # SSH admin
-IN ACCEPT -source $MGMT_CIDR -p tcp -dport 8006 # GUI Proxmox
-IN ACCEPT -source $MGMT_CIDR -p tcp -dport 3128 # SPICE
+$MGMT_RULES
 EOF
 fi
 exec_cmd "systemctl enable pve-firewall"

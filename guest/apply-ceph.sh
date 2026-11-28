@@ -99,6 +99,10 @@ if [ "$DRY_RUN" != "1" ]; then
         fi
     done
     chmod 0640 "$CONF"
+    # Les daemons Ceph tournent sous l'utilisateur 'ceph' : ils doivent pouvoir
+    # lire ceph.conf. Le fichier cluster /etc/pve/ceph.conf est root:www-data,
+    # il faut donc rendre la copie locale lisible par le groupe ceph.
+    chown root:ceph "$CONF" 2>/dev/null || true
     log "--- $CONF ---"
     grep -E '^[[:space:]]*(auth_|ms_)' "$CONF" | tee -a "$LOG"
 fi

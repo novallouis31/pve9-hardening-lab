@@ -52,6 +52,7 @@ class Options:
     target: str = "core"
     level: int = 1
     product: str = "auto"
+    mgmt_cidr: str = ""
     ssh_host: str = DEFAULT_SSH_HOST
     ssh_port: int = DEFAULT_SSH_PORT
     ssh_user: str = DEFAULT_SSH_USER
@@ -313,6 +314,8 @@ class Runner:
         console.dim("  {} : {}".format(script, product.label))
         self._copy_to_guest(GUEST_DIR / script, "/root/{}".format(script))
         prefix = "{} ".format(product.apply_env) if product.apply_env else ""
+        if self.opt.mgmt_cidr:
+            prefix += "MGMT_CIDR={} ".format(self.opt.mgmt_cidr)
         res = self.ssh.exec(
             "{}LEVEL={} bash /root/{}".format(prefix, self.opt.level, script)
         )

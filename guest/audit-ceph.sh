@@ -26,7 +26,8 @@ fi
 
 # --- Cluster deploye ? ------------------------------------------------------
 if [ -x /usr/bin/ceph-mon ] || systemctl list-unit-files 2>/dev/null | grep -q 'ceph-mon'; then
-    if systemctl is-active --quiet ceph-mon 2>/dev/null; then
+    if systemctl is-active --quiet ceph-mon.target 2>/dev/null || \
+       systemctl list-units --type=service --state=running 2>/dev/null | grep -q 'ceph-mon@'; then
         chk "CEPH.CLUSTER" PASS "cluster Ceph operationnel (mon actif)"
     else
         chk "CEPH.CLUSTER" FAIL "ceph-mon present mais inactif"

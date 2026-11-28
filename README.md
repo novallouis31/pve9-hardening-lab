@@ -11,6 +11,9 @@ avant/apres), et produire un **rapport de delta** par produit et par guide.
 > **Nouveau** : prise en charge de PBS et PDM sans modifier le comportement PVE.
 > État de l'art, choix adaptés et résultats :
 > [docs/ETAT-ART-PBS-PDM.md](docs/ETAT-ART-PBS-PDM.md).
+>
+> **Cluster** : validation sur 3 nœuds PVE 9.3.1 + Ceph Squid, 0 régression,
+> [docs/CLUSTER-CEPH.md](docs/CLUSTER-CEPH.md).
 
 ## Choix du produit (`--product`)
 
@@ -74,6 +77,7 @@ actifs**.
 | `--key` ou `--password` | authentification (ou `$PVE_ROOT_PASSWORD`) |
 | `--level 1..4` | niveau de durcissement |
 | `--plan cis\|anssi\|ceph\|stack` | plan applique |
+| `--mgmt-cidr` | CIDR(s) de management autorisés (virgules), à étendre au réseau cluster/Ceph |
 | `--dry-run` / `--yes` | simulation / non interactif |
 | `--audit` | audit de conformite immediat apres durcissement |
 
@@ -133,6 +137,10 @@ Le script distant est `guest/upgrade-pve9.sh`. Pour une migration majeure
 ```bash
 python3 scripts/pve.py run --phase all --target core --level 2 \
     --audit-extra anssi,ceph,cis13,communautaire --run-func
+
+# cluster 3 noeuds : autoriser management + reseau Corosync/Ceph
+python3 scripts/pve.py run --phase all --target core --level 2 \
+    --mgmt-cidr '10.0.2.0/24,10.10.10.0/24' --run-func
 ```
 
 L'outillage est **integralement en Python** : il fonctionne sous Linux
@@ -163,8 +171,10 @@ Résultats des nouveaux produits (niveau 2, 0 régression fonctionnelle) :
 |---|---|---:|---:|---:|---:|---:|
 | **PBS** | 4.2.14-1 | 40 / 73 | **69 / 73** | **0** | +29 | 20 PASS / 0 FAIL |
 | **PDM** | 1.1.10 | 67 / 75 | **71 / 75** | **0** | +4 | 0 échec |
+| **Cluster PVE 3 nœuds + Ceph** | 9.3.1 / Squid 19.2 | 74-77 / 166 | **142 / 166** | **0** | +65 à +68 | 0 échec (par nœud) |
 
-Détail : [docs/ETAT-ART-PBS-PDM.md](docs/ETAT-ART-PBS-PDM.md).
+Détails : [docs/ETAT-ART-PBS-PDM.md](docs/ETAT-ART-PBS-PDM.md) et
+[docs/CLUSTER-CEPH.md](docs/CLUSTER-CEPH.md).
 
 Le cycle **de-hardening -> PVE 9.2 a 9.3 -> re-hardening** a ete valide le
 27/11/2026 sur PVE 9.3.1 / noyau 7.0.14-30-pve : voir
@@ -186,6 +196,7 @@ Le cycle **de-hardening -> PVE 9.2 a 9.3 -> re-hardening** a ete valide le
 | Suite | Script | Objet | Tests |
 |---|---|---|---:|
 | Proxmox | `guest/func-test-pve.sh` | le durcissement ne casse **pas Proxmox** | 23 |
+| Cluster/Ceph | `guest/func-test-cluster.sh` | quorum, `/etc/pve`, API des pairs, Ceph et I/O RADOS | ~15 |
 | OS | `guest/func-test-os.sh` | le durcissement ne casse **pas l'OS** | 49 |
 
 La suite OS est indispensable : elle a mis en evidence une regression
@@ -255,6 +266,7 @@ pve9-hardening-lab/
 |   |-- audit-ceph.sh        controles Ceph
 |   |-- audit-communautaire.sh controles harbian-audit + BP-028
 |   |-- func-test-pve.sh     tests fonctionnels Proxmox (23)
+|   |-- func-test-cluster.sh tests fonctionnels cluster/Ceph (quorum, RADOS)
 |   |-- func-test-os.sh      tests fonctionnels OS (49)
 |   |-- apply-homesec-core.sh durcissement CIS niveau 1 a 4
 |   |-- apply-anssi.sh       durcissement ANSSI niveau 1 a 4
@@ -275,6 +287,7 @@ pve9-hardening-lab/
 |-- docs/DE-HARDENING.md     de-hardening : restauration, upgrade, depannage
 |-- docs/CHOIX-PROJET.md     analyse comparative des projets GitHub
 |-- docs/ETAT-ART-PBS-PDM.md état de l'art + procédure adaptée PBS/PDM
+|-- docs/CLUSTER-CEPH.md     banc 3 nœuds PVE + Ceph et résultats
 |-- docs/LINUX.md            utilisation sous Linux (Ubuntu, SLES, RHEL)
 |-- docs/DEPLOIEMENT-AUTOMATIQUE.md  creation de la VM PVE sans intervention
 |-- docs/DEPLOIEMENT-PXE.md  deploiement bare-metal : DHCP/TFTP/iPXE + answer file HTTP
