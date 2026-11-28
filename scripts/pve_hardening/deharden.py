@@ -11,8 +11,10 @@ est identique.
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 from .config import GUEST_DIR
@@ -104,8 +106,12 @@ def deharden(options: DehardenOptions) -> int:
         if not script.exists():
             console.error("Script distant introuvable : {}".format(script))
             return 1
-        remote_script = "/tmp/{}-$$.sh".format(product.deharden_script)
-        remote_report = "/tmp/deharden-report-$$.md"
+        unique = "{}-{}".format(os.getpid(), int(datetime.now().timestamp()))
+        remote_script = "/tmp/{}-{}.sh".format(product.deharden_script, unique)
+        # Important : ne pas utiliser '$$' ici. Le client Python utiliserait
+        # la chaine littérale alors que le shell distant developperait le PID,
+        # produisant un rapport vide (chemin different).
+        remote_report = "/tmp/deharden-report-{}.md".format(unique)
 
         # ------------------------------------------------------- transfert
         console.step("3. transfert du script distant")
