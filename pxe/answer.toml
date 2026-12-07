@@ -36,3 +36,15 @@ filter.ID_MODEL = "Samsung*"
 # disk-list = ["sda"]
 lvm.swapsize = 4
 lvm.hdsize = 120
+
+# Hook de premier démarrage : installé par pxe/serve-answer.py sur /first-boot.
+[first-boot]
+source = "from-url"
+ordering = "fully-up"
+url = "http://192.168.1.10:8000/first-boot"
+
+# Webhook appelé par l'installateur après une installation réussie.
+# Le serveur du lab l'archive dans <dir>/post-install/<horodatage>-<ip>.json.
+[post-installation-webhook]
+url = "http://192.168.1.10:8000/post-install"
+# auth-token = "<LAB_WEBHOOK_TOKEN>"

@@ -246,6 +246,8 @@ Fichiers d'exemple : `pxe/answer.toml`, `pxe/dnsmasq.conf`,
 `pxe/ipxe-menu.ipxe`, `pxe/serve-answer.py`. Aucun mot de passe n'est
 versionné : l'answer file utilise `root-password-hashed`.
 La procédure est aussi disponible en PDF : `docs/DEPLOIEMENT-PXE.pdf`.
+Comparaison des méthodes supportées par l'éditeur (ISO, Debian, PXE/HTTP,
+first-boot) : [docs/DEPLOIEMENT-METHODES.md](docs/DEPLOIEMENT-METHODES.md).
 
 ## Structure
 
@@ -291,6 +293,7 @@ pve9-hardening-lab/
 |-- docs/LINUX.md            utilisation sous Linux (Ubuntu, SLES, RHEL)
 |-- docs/DEPLOIEMENT-AUTOMATIQUE.md  creation de la VM PVE sans intervention
 |-- docs/DEPLOIEMENT-PXE.md  deploiement bare-metal : DHCP/TFTP/iPXE + answer file HTTP
+|   |-- DEPLOIEMENT-METHODES.md methodes supportees par l'editeur, choix PXE/HTTP/first-boot
 |-- pxe/                     exemples de configuration PXE (answer.toml, dnsmasq, iPXE)
 |-- docs/GITKRAKEN.md        utilisation de GitKraken (PAT, push, PR, conflits)
 ```

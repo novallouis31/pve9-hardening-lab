@@ -19,7 +19,10 @@ Serveur TFTP  ---> ipxe.efi / undionly.kpxe  --->  vmlinuz + initrd.img
    v
 Serveur HTTP  ---> answer.toml  (POST JSON avec infos matériel)
    v
-Installation automatique  --->  reboot  --->  durcissement du lab
+Installation automatique  --->  reboot  --->  hook first-boot
+                                             (clé SSH + durcissement optionnel)
+    v
+Cycle du lab : baseline → apply → verify → deharden → upgrade
 ```
 
 Deux modes sont possibles pour l'answer file :
@@ -28,6 +31,12 @@ Deux modes sont possibles pour l'answer file :
 | --- | --- | --- |
 | HTTP (recommandé) | `--fetch-from http --url https://…/answer` | parc de machines, fichier par MAC |
 | ISO / partition | `--fetch-from iso --answer-file answer.toml` | support physique unique, air-gapped |
+
+Le serveur `pxe/serve-answer.py` fournit trois points d'entrée : `/answer`
+(answer file par MAC), `/first-boot` (hook de premier démarrage) et
+`/post-install` (webhook d'inventaire). Voir
+[DEPLOIEMENT-METHODES.md](DEPLOIEMENT-METHODES.md) pour le choix de cette
+méthode par rapport à l'ISO standard ou à une installation sur Debian.
 
 ## 2. Préparation des fichiers de boot (côté serveur)
 
@@ -95,12 +104,28 @@ de la figer dans l'ISO.
 
 ## 5. Serveur d'answer files
 
-Un serveur Python minimal (POST JSON → TOML) est fourni dans `pxe/serve-answer.py` :
+Un serveur Python minimal est fourni dans `pxe/serve-answer.py`. Il sert
+l'answer file (POST JSON → TOML), le hook `/first-boot` et le webhook
+`/post-install` :
 
 ```bash
+LAB_ROOT_PASSWORD_HASH='$y$...' \
+PVE_LAB_SSH_PUBKEY_FILE=.keys/id_ed25519.pub \
 python3 pxe/serve-answer.py --dir /srv/proxmox/auto-install-server \
-    --listen 0.0.0.0 --port 8000
+    --guest-dir guest --first-boot pxe/first-boot.sh --port 8000
+
+# tests unitaires du serveur (aucun réseau externe)
+python3 pxe/test-serve-answer.py
 ```
+
+Le hook installe la clé SSH du lab et, si `--run-hardening 1` est passé au
+serveur, télécharge les scripts depuis `/guest/` puis lance
+`apply-homesec-core.sh` avec le niveau et le(s) CIDR de management fournis.
+Sans ce réglage, il se contente d'installer la clé et de journaliser la version.
+Sa taille (3,3 Ko) respecte la limite officielle de 1 MiB.
+
+L'answer file d'exemple contient les sections `[first-boot]` et
+`[post-installation-webhook]` ; les URL sont à adapter à l'adresse du serveur.
 
 ## 6. Test sur VirtualBox (simulation)
 
@@ -153,4 +178,6 @@ et son answer file auto-install. Les points de vigilance spécifiques :
 | `pxe/answer.toml` | answer file PVE 9 (kebab-case, filtres disque/NIC) |
 | `pxe/dnsmasq.conf` | extrait DHCP + TFTP + iPXE |
 | `pxe/ipxe-menu.ipxe` | menu iPXE de démarrage |
-| `pxe/serve-answer.py` | serveur HTTP POST JSON → answer TOML |
+| `pxe/serve-answer.py` | serveur HTTP POST JSON → answer TOML, hook first-boot et webhook |
+| `pxe/first-boot.sh` | hook de premier démarrage (clé SSH, durcissement optionnel) |
+| `pxe/test-serve-answer.py` | tests unitaires du serveur |
